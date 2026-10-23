@@ -112,6 +112,7 @@ export async function listAdmissionLeads(): Promise<AdmissionLead[]> {
       const { data, error } = await supabase
         .from("admission_leads")
         .select("*")
+        .neq("source", "keepalive")
         .order("created_at", { ascending: false })
         .limit(100);
       if (!error && data) {
