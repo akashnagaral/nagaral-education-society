@@ -156,7 +156,7 @@ export function Expenses({
         </div>
       ) : (
         <p className="text-sm text-muted">
-          Add money spent for your college. You see only the entries you add. Edits and deletes are sent to the CEO to approve.
+          Add money spent for your college. You see only the entries you added in the last 7 days. Edits and deletes are sent to the CEO to approve.
         </p>
       )}
 

@@ -176,7 +176,12 @@ function cleanStudentFields(input: Row, partial: boolean): Row {
     out.parent_name = text(input.parentName, "Parent name", 120);
   }
   if (!partial || has("phone")) out.phone = phoneDigits(input.phone);
-  if (!partial || has("totalFee")) out.total_fee = money(input.totalFee, "Total fee", true);
+  if (!partial || has("totalFee")) {
+    const blank = String(input.totalFee ?? "").trim() === "";
+    if (!blank) out.total_fee = money(input.totalFee, "Total fee", true);
+    // On an edit a blank fee means "keep the current fee" (admins never see the current value)
+    else if (!partial) throw new FinanceError("Total fee is required");
+  }
   if (!partial || has("notes")) out.notes = text(input.notes, "Notes", 500);
   return out;
 }
@@ -693,6 +698,7 @@ export async function listSalaries(
   collegeInput: string,
   yearInput: string,
 ): Promise<SalaryRow[]> {
+  assertCeo(user);
   const college = assertCollegeAccess(user, collegeInput);
   const year = academicYear(yearInput);
   const [rows, pending] = await Promise.all([
@@ -718,6 +724,7 @@ export async function listSalaries(
 }
 
 export async function createSalary(user: SessionUser, input: Row): Promise<SalaryRow> {
+  assertCeo(user);
   const college = assertCollegeAccess(
     user,
     user.role === "admin" ? (user.college ?? "") : String(input.college ?? ""),
@@ -744,6 +751,7 @@ export async function changeSalary(
   action: "update" | "delete",
   input: Row,
 ): Promise<ChangeResult> {
+  assertCeo(user);
   const row = await loadSalary(id);
   assertCollegeAccess(user, String(row.college));
   const label = `${row.staff_name} · ${formatMonth(String(row.salary_month))} · ${formatRupees(Number(row.amount))}`;
@@ -812,7 +820,9 @@ function cleanSalaryFromDb(values: Row): Row {
 
 export async function listRequests(user: SessionUser): Promise<ChangeRequestRow[]> {
   const rows = await selectAll("fee_change_requests", (q) =>
-    user.role === "ceo" ? q : q.eq("college", user.college ?? ""),
+    user.role === "ceo"
+      ? q
+      : q.eq("college", user.college ?? "").eq("requested_by", user.username),
   );
   return rows
     .map(toRequest)
@@ -934,10 +944,23 @@ async function loadExpense(id: string): Promise<Row> {
 }
 
 /** Admins may only touch expenses they entered for their own college. */
+/** Admins can see and change their own expenses for this many days after adding them. */
+const ADMIN_EXPENSE_DAYS = 7;
+
+function adminExpenseCutoff(): string {
+  return new Date(Date.now() - ADMIN_EXPENSE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
 function assertExpenseAccess(user: SessionUser, row: Row) {
   if (user.role === "ceo") return;
   if (row.college !== user.college || row.created_by !== user.username) {
     throw new FinanceError("You can only manage expenses you added for your own college", 403);
+  }
+  if (Date.parse(String(row.created_at ?? "")) < Date.now() - ADMIN_EXPENSE_DAYS * 24 * 60 * 60 * 1000) {
+    throw new FinanceError(
+      `Expenses older than ${ADMIN_EXPENSE_DAYS} days can only be changed by the CEO`,
+      403,
+    );
   }
 }
 
@@ -949,9 +972,14 @@ export async function listExpenses(user: SessionUser, yearInput: string): Promis
     return rows.map((r) => toExpense(r)).sort((a, b) => b.spentOn.localeCompare(a.spentOn));
   }
   const college = user.college ?? "";
+  const cutoff = adminExpenseCutoff();
   const [rows, pending] = await Promise.all([
     selectAll("fee_expenses", (q) =>
-      q.eq("academic_year", year).eq("college", college).eq("created_by", user.username),
+      q
+        .eq("academic_year", year)
+        .eq("college", college)
+        .eq("created_by", user.username)
+        .gte("created_at", cutoff),
     ),
     selectAll(
       "fee_change_requests",
