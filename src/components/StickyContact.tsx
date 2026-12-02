@@ -4,13 +4,17 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
+import { isStaffPath, useSignedIn } from "@/lib/use-signed-in";
 import { site } from "@/lib/site-data";
 
 export function StickyContact() {
   const pathname = usePathname();
-  const [minimized, setMinimized] = useState(false);
+  const signedIn = useSignedIn();
+  // Signed-in users start minimized; they can still expand it. Guests start expanded.
+  const [userChoice, setUserChoice] = useState<boolean | null>(null);
+  const minimized = userChoice ?? signedIn === true;
 
-  if (pathname.startsWith("/portal") || pathname.startsWith("/login")) {
+  if (isStaffPath(pathname)) {
     return null;
   }
 
@@ -22,7 +26,7 @@ export function StickyContact() {
         </span>
         <button
           type="button"
-          onClick={() => setMinimized(false)}
+          onClick={() => setUserChoice(false)}
           className="flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-on-gold shadow-lg hover:brightness-110"
           aria-label="Expand quick contact"
           title="Quick contact"
@@ -56,7 +60,7 @@ export function StickyContact() {
         </div>
         <button
           type="button"
-          onClick={() => setMinimized(true)}
+          onClick={() => setUserChoice(true)}
           className="px-1.5 text-xs text-muted hover:text-cream"
           aria-label="Minimize contact panel"
           title="Minimize"

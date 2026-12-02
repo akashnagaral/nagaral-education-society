@@ -9,6 +9,7 @@ import {
   whatsappHandoffUrl,
 } from "@/lib/chatbot";
 import { site } from "@/lib/site-data";
+import { isStaffPath } from "@/lib/use-signed-in";
 
 type Msg = {
   id: string;
@@ -55,7 +56,7 @@ export function Chatbot() {
     if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, open]);
 
-  if (pathname.startsWith("/portal") || pathname.startsWith("/login")) {
+  if (isStaffPath(pathname)) {
     return null;
   }
 
