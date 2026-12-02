@@ -1,12 +1,19 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import type { SessionUser } from "@/lib/portal-users";
+import { PORTAL_USERS, type SessionUser } from "@/lib/portal-users";
 
 export const SESSION_COOKIE = "nes_portal_session";
 
 function secretKey() {
-  const secret = process.env.PORTAL_SESSION_SECRET || "nes-dev-secret-change-me";
+  const secret = process.env.PORTAL_SESSION_SECRET;
+  if (!secret || secret.length < 24) {
+    // The repo is public, so a built-in fallback would let anyone forge a CEO session.
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("PORTAL_SESSION_SECRET is missing or too short (min 24 characters)");
+    }
+    return new TextEncoder().encode("local-dev-only-secret-not-for-production");
+  }
   return new TextEncoder().encode(secret);
 }
 
@@ -66,4 +73,20 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   } catch {
     return null;
   }
+}
+
+/** Session user, but only if their account still exists (so removed logins stop working). */
+export async function getVerifiedSessionUser(): Promise<SessionUser | null> {
+  const user = await getSessionUser();
+  if (!user) return null;
+  const known = PORTAL_USERS.find((u) => u.username === user.username);
+  if (!known) return null;
+  // Trust role/college from the server's list, not from the token.
+  return {
+    username: known.username,
+    displayName: known.displayName,
+    role: known.role,
+    college: known.college,
+    classLevel: known.classLevel,
+  };
 }

@@ -1,3 +1,5 @@
+import { verifyPassword } from "@/lib/password";
+
 export type CollegeId = "ntss" | "nes";
 export type UserRole = "ceo" | "admin" | "teacher" | "student";
 export type ClassLevel = "pu1" | "pu2";
@@ -11,7 +13,8 @@ export type DocType = "result" | "notes" | "announcement" | "other";
 
 export type PortalUser = {
   username: string;
-  password: string;
+  /** scrypt hash — never store a plain password here (this repo is public). */
+  passwordHash: string;
   displayName: string;
   role: UserRole;
   college?: CollegeId;
@@ -42,47 +45,54 @@ export type PortalDocument = {
 };
 
 /**
- * College portal logins — keep this list private; share only with the right people.
- * Change any password here anytime, then redeploy / restart the server.
+ * College portal logins. Only password hashes live here.
+ * To change a password: `node scripts/hash-password.mjs "new password"`
+ * (or `--random`), paste the hash below, then redeploy.
  */
 export const PORTAL_USERS: PortalUser[] = [
   {
     username: "owner@nes.com",
-    password: "Nes#Founder9k",
+    passwordHash:
+      "scrypt$WTO2j501vSUY395iZC3TGQ==$RrCPxUlm9oPui07y1INelPMiSk4R1Gyq6yDHqxwyfoU=",
     displayName: "CEO / Owner",
     role: "ceo",
   },
   {
     username: "admin.ntss@nes.com",
-    password: "Dharwad#Vault38",
+    passwordHash:
+      "scrypt$S6PXsjF/n85CgAl99r9clA==$Qsbtwp/dK/kyry5if64chc0zGveee/OKEvlz2vkzOo0=",
     displayName: "NTSS Admin",
     role: "admin",
     college: "ntss",
   },
   {
     username: "admin.alnavar@nes.com",
-    password: "Alnavar$Gate91",
+    passwordHash:
+      "scrypt$yg0mMcLaWi1MVrV/w7hG1w==$blqqfhpNECXTwcfIAEFdbfxAHNgSlZFm3xp+JBJah00=",
     displayName: "NES Admin",
     role: "admin",
     college: "nes",
   },
   {
     username: "faculty.ntss@nes.com",
-    password: "Hubli@Staff64",
+    passwordHash:
+      "scrypt$oUmLuLBF1Ak0KrbcVQCZ7g==$xK7wTXVqP3H2+KBo6RigrB3oZNNLM9V5PS4XL/pek6g=",
     displayName: "NTSS Teacher",
     role: "teacher",
     college: "ntss",
   },
   {
     username: "faculty.alnavar@nes.com",
-    password: "Campus!Note27",
+    passwordHash:
+      "scrypt$TUj2VClTtXJSfHUtqJ+YZg==$y8ogsrWRdRLnFltxbBsKK0beN5qZDYFWqgHvZrkVSZ4=",
     displayName: "NES Teacher",
     role: "teacher",
     college: "nes",
   },
   {
     username: "pu1.ntss@nes.com",
-    password: "DwdPu1$Focus",
+    passwordHash:
+      "scrypt$shD0KvgJyQzR0S8JFbzcSg==$rB3QNjvehZqDN1GGHWG4i/OIsCjSR9sTDYUAoAKwOZ8=",
     displayName: "NTSS PU-I Students",
     role: "student",
     college: "ntss",
@@ -90,7 +100,8 @@ export const PORTAL_USERS: PortalUser[] = [
   },
   {
     username: "pu2.ntss@nes.com",
-    password: "DwdPu2$Focus",
+    passwordHash:
+      "scrypt$XN/ERkSGCyoMXOD9DkszmA==$1BPTxKIcWPt0c3IPk71f+TZWY2/9BJ0C8JKOVcM5FHs=",
     displayName: "NTSS PU-II Students",
     role: "student",
     college: "ntss",
@@ -98,7 +109,8 @@ export const PORTAL_USERS: PortalUser[] = [
   },
   {
     username: "pu1.alnavar@nes.com",
-    password: "AlnPu1#Rise",
+    passwordHash:
+      "scrypt$hVxyKe942thUylUhWnTbDA==$Vd+55H/ISvh++jwn9agS7aRFQG6BXrnEFi11BAPja/A=",
     displayName: "NES PU-I Students",
     role: "student",
     college: "nes",
@@ -106,16 +118,14 @@ export const PORTAL_USERS: PortalUser[] = [
   },
   {
     username: "pu2.alnavar@nes.com",
-    password: "AlnPu2#Rise",
+    passwordHash:
+      "scrypt$g4KKMOuBvMI1FwrHxYQeFA==$fwRiWG11wpClo1fvlnqNi87LAaGwZe8o5Uczb9Slf/0=",
     displayName: "NES PU-II Students",
     role: "student",
     college: "nes",
     classLevel: "pu2",
   },
 ];
-
-export const CEO_REDIRECT_URL =
-  "https://script.google.com/macros/s/AKfycbx7iL-vaCTTP512qoJlPQDlX6kJiK47dJSbfO0Uq0ihj94ErWxzc3Nrhq8dBOw09Vkq/exec";
 
 export const AUDIENCE_OPTIONS: { id: Audience; label: string }[] = [
   { id: "all", label: "Everyone at this college" },
@@ -132,10 +142,14 @@ export const DOC_TYPE_OPTIONS: { id: DocType; label: string }[] = [
   { id: "other", label: "Other document" },
 ];
 
+/** Constant-ish time: always hashes, even when the user does not exist. */
+const DUMMY_HASH =
+  "scrypt$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
 export function findUser(username: string, password: string) {
-  return PORTAL_USERS.find(
-    (u) => u.username === username.trim().toLowerCase() && u.password === password,
-  );
+  const user = PORTAL_USERS.find((u) => u.username === username.trim().toLowerCase());
+  const ok = verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+  return user && ok ? user : undefined;
 }
 
 export function toSessionUser(user: PortalUser): SessionUser {

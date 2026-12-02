@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/portal-session";
+import { getVerifiedSessionUser } from "@/lib/portal-session";
 
 export async function GET() {
-  const user = await getSessionUser();
+  const user = await getVerifiedSessionUser();
   if (!user) {
     return NextResponse.json({ user: null }, { status: 401 });
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createDocument, deleteDocument, listDocumentsForUser } from "@/lib/documents";
 import { formatMaxUpload, MAX_UPLOAD_BYTES } from "@/lib/portal-limits";
-import { getSessionUser } from "@/lib/portal-session";
+import { getVerifiedSessionUser } from "@/lib/portal-session";
 import {
   canUpload,
   type Audience,
@@ -9,7 +9,7 @@ import {
 } from "@/lib/portal-users";
 
 export async function GET() {
-  const user = await getSessionUser();
+  const user = await getVerifiedSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -32,7 +32,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const user = await getSessionUser();
+  const user = await getVerifiedSessionUser();
   if (!user || !canUpload(user) || !user.college) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const user = await getSessionUser();
+  const user = await getVerifiedSessionUser();
   if (!user || !canUpload(user)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

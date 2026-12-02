@@ -54,12 +54,7 @@ export function PortalClient() {
       }
       const meData = (await me.json()) as { user: SessionUser };
       if (meData.user.role === "ceo") {
-        window.open(
-          "https://script.google.com/macros/s/AKfycbx7iL-vaCTTP512qoJlPQDlX6kJiK47dJSbfO0Uq0ihj94ErWxzc3Nrhq8dBOw09Vkq/exec",
-          "_blank",
-          "noopener,noreferrer",
-        );
-        router.replace("/");
+        router.replace("/finance");
         return;
       }
       setUser(meData.user);
@@ -199,6 +194,14 @@ export function PortalClient() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {user.role === "admin" ? (
+              <Link
+                href="/finance"
+                className="border border-gold px-3 py-2 text-sm font-medium text-gold hover:bg-gold/10"
+              >
+                Fees & students
+              </Link>
+            ) : null}
             <Link
               href="/"
               className="border border-line px-3 py-2 text-sm text-cream hover:border-gold"

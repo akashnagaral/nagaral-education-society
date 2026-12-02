@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { listAdmissionLeads, markLeadContacted } from "@/lib/leads";
-import { getSessionUser } from "@/lib/portal-session";
+import { getVerifiedSessionUser } from "@/lib/portal-session";
 
 function canViewLeads(role: string) {
   return role === "admin" || role === "teacher" || role === "ceo";
 }
 
 export async function GET() {
-  const user = await getSessionUser();
+  const user = await getVerifiedSessionUser();
   if (!user || !canViewLeads(user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -21,7 +21,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const user = await getSessionUser();
+  const user = await getVerifiedSessionUser();
   if (!user || !canViewLeads(user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

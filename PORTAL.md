@@ -1,64 +1,127 @@
-# Portal + Supabase setup
+# Portal + Fees dashboard + Supabase setup
 
-## Auto-delete (free storage)
+## Logins
+
+Passwords are **not** stored in this repo (it is public). `src/lib/portal-users.ts` holds only
+password **hashes**.
+
+To change or add a password:
+
+```bash
+node scripts/hash-password.mjs "the new password"   # prints a hash
+node scripts/hash-password.mjs --random              # makes a random password + its hash
+```
+
+Paste the hash into `portal-users.ts`, then redeploy. Never commit the password itself.
+
+| Username | Access |
+|----------|--------|
+| owner@nes.com | CEO: fees dashboard, expenses, approvals, import & backup |
+| admin.ntss@nes.com | NTSS admin: NTSS students & fees, documents |
+| admin.alnavar@nes.com | NES admin: NES students & fees, documents |
+| faculty.ntss@nes.com / faculty.alnavar@nes.com | Teachers: documents + enquiries |
+| pu1/pu2.ntss@nes.com, pu1/pu2.alnavar@nes.com | Students: documents only |
+
+## Fees & accounts (`/finance`)
+
+**Who sees what**
+
+- **CEO** — everything: totals, collected, pending, expenses, both colleges, all years.
+- **College admins** — only their own college. They can add students and record payments.
+  Editing or deleting a student or a payment is sent to the CEO as a request and only
+  happens after the CEO approves. Admins never see college totals or expenses.
+- **Teachers / students** — no access.
+
+Every action is written to an audit log. Deleted records are kept inside the log
+(and in backups), so a mistaken approval can be restored by hand.
+
+### One-time database setup
+
+1. Supabase → **SQL Editor** → run `supabase/schema.sql` (if not already), then
+   `supabase/finance.sql`.
+2. The finance tables have row level security on with no public policies, so the public
+   `anon` key can read nothing. Only the server's `SUPABASE_SERVICE_ROLE_KEY` can.
+3. `SUPABASE_SERVICE_ROLE_KEY` **must** be set in Vercel (the fees dashboard refuses to
+   use the anon key).
+
+### Moving old data in
+
+CEO → **Import & backup** → download the template, paste your old sheet into that layout
+(or export the sheet as CSV with matching column names), then upload it. Re-importing the
+same file will not create duplicates.
+
+### Backups (free plan has none of its own)
+
+- CEO → **Import & backup** → **Download backup** (JSON of every table). Do this regularly.
+- Nightly automatic copy: a GitHub Action in the **private** repo `nes-fees-backup`
+  calls `/api/cron/backup` at 3:00 AM IST with a secret and commits the JSON. It needs:
+  `CRON_SECRET` set in Vercel, and the same value saved as the repo secret `BACKUP_SECRET`
+  (plus `BACKUP_URL` = `https://nagaral.in/api/cron/backup`). No GitHub token is stored on the website.
+  Failures are emailed by GitHub. This nightly read also keeps the Supabase project awake.
+- Restore: `node scripts/restore-backup.mjs path/to/fees-YYYY-MM-DD.json`.
+
+### Google Sheet copy for the CEO (optional, read-only)
+
+Supabase is the real database. Every night (and on the **Update Google Sheet now** button
+under Import & backup) the site rewrites a **private** Google Sheet with Summary, Students,
+Payments, Expenses, Salaries and Approvals tabs, so the CEO can filter and chart in Sheets.
+Edits made in that sheet never come back and are overwritten at the next refresh.
+
+Setup: Google Cloud Console → create a project → enable **Google Sheets API** → IAM →
+Service accounts → create one → Keys → add a JSON key. Create a **new** sheet, share it
+(Editor) with the service account's email and with the CEO only (never "anyone with the
+link"). Set `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_KEY` (the `private_key`
+value) and `GOOGLE_SHEET_ID` (the long id in the sheet URL) in Vercel.
+
+### Expenses
+
+The CEO can add any expense (for NTSS, NES or both). A college admin can also add expenses
+for their own college. They see only the entries they added themselves, never the CEO's
+entries or any totals, and editing or deleting needs CEO approval.
+
+### Moving the full old history in
+
+CEO → **Import & backup** → **Import complete records** accepts a `.json` file with
+students, every dated payment, expenses and salaries (re-importing never duplicates).
+Keep that file out of the repository: it holds student and financial data.
+
+### Salaries (optional)
+
+Both the CEO and each college admin can record staff salaries (name, designation, month,
+amount, date paid, mode). Admins only see and record their own college's salaries.
+Editing or deleting a salary entered by an admin also needs CEO approval. Salaries count
+towards "spent" on the CEO dashboard only.
+
+## Documents portal (auto-delete, free storage)
 
 Uploaded documents are kept for **7 days**, then removed automatically
 (file + database row) whenever someone opens the portal or uploads.
+If more than **40** live files exist, the **oldest** are deleted first.
+Maximum **5 MB** per file.
 
-Also, if more than **40** live files exist, the **oldest** are deleted first
-so free Supabase storage stays available. No paid plan required for this.
+## Connect Supabase (free)
 
-## Upload size limit
+1. https://supabase.com → create a project (region close to India, e.g. Singapore).
+2. **SQL Editor** → run `supabase/schema.sql`, then `supabase/finance.sql`.
+3. **Storage** → confirm bucket **`portal-docs`** exists and is **Public**.
+4. **Project Settings → API** → copy Project URL, anon key and service_role key.
+5. Create `.env.local` (see `.env.example`) and restart `npm run dev`.
 
-Maximum **5 MB** per file (enforced in the portal UI and API).
+Without Supabase, document uploads fall back to `.data/` locally. The fees dashboard
+needs Supabase.
 
-## College logins (private — do not post publicly)
+## Environment variables
 
-| Username | Password | Access |
-|----------|----------|--------|
-| owner@nes.com | Nes#Founder9k | Owner → Apps Script accounts |
-| admin.ntss@nes.com | Dharwad#Vault38 | NTSS admin |
-| admin.alnavar@nes.com | Alnavar$Gate91 | NES Alnavar admin |
-| faculty.ntss@nes.com | Hubli@Staff64 | NTSS teachers |
-| faculty.alnavar@nes.com | Campus!Note27 | NES Alnavar teachers |
-| pu1.ntss@nes.com | DwdPu1$Focus | NTSS PU-I view |
-| pu2.ntss@nes.com | DwdPu2$Focus | NTSS PU-II view |
-| pu1.alnavar@nes.com | AlnPu1#Rise | NES PU-I view |
-| pu2.alnavar@nes.com | AlnPu2#Rise | NES PU-II view |
-
-Share student passwords only with the relevant class. Change any password in `src/lib/portal-users.ts` and restart/redeploy when needed.
-
-## Connect Supabase now (free)
-
-1. Go to https://supabase.com → **Start your project** (free) → create org/project (region close to India, e.g. Singapore).
-2. Wait until the project is ready.
-3. Left menu → **SQL Editor** → New query → paste all of `supabase/schema.sql` → **Run**.
-4. Left menu → **Storage** → confirm bucket **`portal-docs`** exists and is **Public**.
-   - If missing: New bucket → name `portal-docs` → Public → Create.
-5. Left menu → **Project Settings** → **API**:
-   - Copy **Project URL**
-   - Copy **anon public** key
-   - Copy **service_role** key (keep secret)
-6. In the project root `d:\Akash\projects\nes`, create `.env.local`:
-
-```env
-PORTAL_SESSION_SECRET=any-long-random-string-here
-NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
-SUPABASE_SERVICE_ROLE_KEY=eyJ...
-```
-
-7. Restart the app: stop old server, then `npm run dev`.
-8. Open http://localhost:3000/login → `admin.ntss@nes.com` / `Dharwad#Vault38` → Upload a PDF.
-
-### Admission chatbot leads
-
-After the main schema is applied, confirm table **`admission_leads`** exists (included in `supabase/schema.sql`). Website visitors who optionally save a mobile in **Ask NES** appear under portal → **Admission enquiries** (admin / faculty logins).
-
-Without `.env.local`, uploads still work locally in `.data/` (not for Vercel production).
+| Name | Needed for |
+|------|------------|
+| `PORTAL_SESSION_SECRET` | Sign-in sessions. **Required in production**, 24+ random characters. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Documents, enquiries |
+| `SUPABASE_SERVICE_ROLE_KEY` | Fees dashboard (secret — never expose) |
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_KEY`, `GOOGLE_SHEET_ID` | Optional nightly read-only Google Sheet copy for the CEO |
+| `CRON_SECRET` | 24+ chars. Lets the nightly GitHub backup call `/api/cron/backup` (must equal the repo secret `BACKUP_SECRET`) |
 
 ## Important
 
-- Permanent board results you want forever should stay on the **public website**, not only in the 7-day portal.
-- Portal uploads = temporary notes / announcements / short-lived results.
-- Do not publish this login table on social media or the public website.
+- Permanent board results you want forever belong on the **public website**; portal
+  uploads are temporary.
+- Do not publish logins or hashes on social media or the public website.

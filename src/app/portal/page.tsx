@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PortalClient } from "@/components/PortalClient";
-import { getSessionUser } from "@/lib/portal-session";
+import { getVerifiedSessionUser } from "@/lib/portal-session";
 
 export const metadata: Metadata = {
   title: "Portal",
+  robots: { index: false, follow: false },
 };
 
 export default async function PortalPage() {
-  const user = await getSessionUser();
+  const user = await getVerifiedSessionUser();
   if (!user) redirect("/login");
-  // CEO should use login → new tab; if they hit /portal, send home
-  if (user.role === "ceo") redirect("/");
+  if (user.role === "ceo") redirect("/finance");
   return <PortalClient />;
 }

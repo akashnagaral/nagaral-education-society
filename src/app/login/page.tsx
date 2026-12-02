@@ -3,21 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { CEO_REDIRECT_URL } from "@/lib/portal-users";
 
 export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
-  const [fallbackUrl, setFallbackUrl] = useState("");
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    setInfo("");
-    setFallbackUrl("");
     setLoading(true);
     try {
       const res = await fetch("/api/portal/login", {
@@ -26,29 +21,13 @@ export default function LoginPage() {
         credentials: "include",
         body: JSON.stringify({ username, password }),
       });
-      const data = (await res.json()) as {
-        error?: string;
-        redirect?: string;
-        openExternal?: string;
-      };
+      const data = (await res.json()) as { error?: string; redirect?: string };
       if (!res.ok) {
         setError(data.error || "Login failed");
         setLoading(false);
         return;
       }
-
-      if (data.openExternal) {
-        const opened = window.open(data.openExternal, "_blank", "noopener,noreferrer");
-        if (!opened) {
-          setFallbackUrl(data.openExternal || CEO_REDIRECT_URL);
-          setInfo("Popup blocked — allow popups, or use the link below.");
-          setLoading(false);
-          return;
-        }
-        window.location.assign("/");
-        return;
-      }
-
+      // Full page load so the session cookie is always sent
       window.location.assign(data.redirect || "/portal");
     } catch {
       setError("Something went wrong. Try again.");
@@ -108,7 +87,6 @@ export default function LoginPage() {
             />
           </div>
           {error ? <p className="text-sm text-red-300">{error}</p> : null}
-          {info ? <p className="text-sm text-gold">{info}</p> : null}
           <button
             type="submit"
             disabled={loading}
@@ -117,17 +95,6 @@ export default function LoginPage() {
             {loading ? "Signing in…" : "Sign in"}
           </button>
         </form>
-
-        {fallbackUrl ? (
-          <a
-            href={fallbackUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 flex w-full items-center justify-center border border-gold px-4 py-3 text-sm text-gold hover:bg-ink"
-          >
-            Continue
-          </a>
-        ) : null}
 
         <Link href="/" className="mt-6 inline-block text-sm text-gold hover:underline">
           ← Back to website
