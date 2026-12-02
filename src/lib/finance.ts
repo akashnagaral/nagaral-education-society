@@ -39,7 +39,7 @@ function db(): SupabaseClient {
   const client = getSupabaseService();
   if (!client) {
     throw new FinanceError(
-      "Finance database is not set up. Add SUPABASE_SERVICE_ROLE_KEY and run supabase/finance.sql.",
+      "SUPABASE_SERVICE_ROLE_KEY is missing, or it holds the public (publishable/anon) key. In Supabase → Project Settings → API Keys copy the SECRET key (sb_secret_… or service_role) into Vercel.",
       503,
     );
   }
@@ -51,6 +51,12 @@ function fail(error: { message: string } | null, fallback: string): never {
   if (/schema cache|does not exist|relation .* not found|could not find the table/i.test(message)) {
     throw new FinanceError(
       "Finance tables are missing. Open Supabase → SQL Editor and run supabase/finance.sql once.",
+      503,
+    );
+  }
+  if (/permission denied/i.test(message)) {
+    throw new FinanceError(
+      "The database refused access. Make sure SUPABASE_SERVICE_ROLE_KEY is the SECRET key (not the public one) and that supabase/finance.sql was run completely.",
       503,
     );
   }

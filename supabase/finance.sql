@@ -130,3 +130,7 @@ alter table fee_audit_log enable row level security;
 -- No policies on purpose: anon / authenticated keys get no access.
 revoke all on fee_students, fee_payments, fee_expenses, fee_salaries, fee_change_requests, fee_audit_log
   from anon, authenticated;
+
+-- The server's secret key (service_role) must be able to use the tables.
+grant all on fee_students, fee_payments, fee_expenses, fee_salaries, fee_change_requests, fee_audit_log
+  to service_role;
