@@ -22,18 +22,26 @@ export const CLASS_LEVELS: { id: ClassLevelFin; label: string }[] = [
   { id: "pu2", label: "PUC II" },
 ];
 
+/** Fixed expense types shown in the dropdown. "Others" asks for a short free-text purpose. */
 export const EXPENSE_CATEGORIES = [
-  "Salaries",
-  "Rent",
-  "Electricity & water",
+  "Hostel rent",
+  "Food",
+  "Transport",
   "Lab & equipment",
   "Books & stationery",
-  "Hostel & food",
-  "Transport",
+  "Uniform",
+  "Journal & manual",
+  "Academic fees",
+  "Mobile recharge",
   "Marketing",
+  "Training",
   "Repairs",
-  "Other",
-];
+  "Electricity & water",
+  "Others",
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+export const EXPENSE_OTHER = "Others";
 
 export type PaymentRow = {
   id: string;

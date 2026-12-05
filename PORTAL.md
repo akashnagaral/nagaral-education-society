@@ -28,8 +28,9 @@ Paste the hash into `portal-users.ts`, then redeploy. Never commit the password 
 
 - **CEO** — everything: totals, collected, pending, expenses, both colleges, all years.
 - **College admins** — only their own college. They see each student's details, total fee,
-  payments (dates, amounts, modes) and pending balance, and can add students and record payments.
-  They never see college totals, the CEO's expenses, salaries or profit. Edits and deletes
+  payments (dates, amounts, modes) and pending balance, and can add students, payments,
+  expenses and salaries. Expenses and salaries they add are visible to them for **7 days**
+  only. They never see college totals, the CEO's entries or profit. Edits and deletes
   (including payments) are sent to the CEO and only happen after approval.
 - **Teachers / students** — no access.
 
@@ -77,9 +78,10 @@ value) and `GOOGLE_SHEET_ID` (the long id in the sheet URL) in Vercel.
 ### Expenses
 
 The CEO can add any expense (for NTSS, NES or both). A college admin can also add expenses
-for their own college. Admins see only the entries they added in the **last 7 days**, never
-the CEO's entries or any totals. After 7 days, or for any change to an admin's entry, the
-CEO decides; edits and deletes by admins need CEO approval.
+for their own college. Expense type is a fixed dropdown (hostel rent, food, transport, lab…);
+choosing **Others** asks for a short free-text purpose. Admins see only the entries they
+added in the **last 7 days**, never the CEO's entries or any totals. Edits and deletes by
+admins need CEO approval.
 
 ### Moving the full old history in
 
@@ -89,9 +91,10 @@ Keep that file out of the repository: it holds student and financial data.
 
 ### Salaries (optional)
 
-Only the CEO can record and see staff salaries (name, designation, month, amount, date paid,
-mode). College admins have no access to salaries. Salaries count towards "spent" on the CEO
-dashboard only.
+The CEO can record and see all staff salaries. A college admin can also add salaries for
+their own college, and sees only the entries they added in the **last 7 days** (no college
+totals). Edits and deletes by admins need CEO approval. Salaries count towards "spent" on
+the CEO dashboard only.
 
 ## Documents portal (auto-delete, free storage)
 

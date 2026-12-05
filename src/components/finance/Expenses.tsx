@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   EXPENSE_CATEGORIES,
+  EXPENSE_OTHER,
   formatDate,
   formatRupees,
   FIN_COLLEGES,
@@ -22,7 +23,10 @@ import {
 type Form = {
   college: string;
   spentOn: string;
-  category: string;
+  /** One of the fixed dropdown values (including Others) */
+  categoryPick: string;
+  /** Required when categoryPick is Others */
+  otherFor: string;
   amount: string;
   description: string;
 };
@@ -35,7 +39,8 @@ function todayLocal() {
 const empty = (): Form => ({
   college: "common",
   spentOn: todayLocal(),
-  category: EXPENSE_CATEGORIES[0],
+  categoryPick: EXPENSE_CATEGORIES[0],
+  otherFor: "",
   amount: "",
   description: "",
 });
@@ -43,6 +48,31 @@ const empty = (): Form => ({
 function collegeName(id: string) {
   if (id === "common") return "Both / common";
   return FIN_COLLEGES.find((c) => c.id === id)?.label ?? id;
+}
+
+function formFromRow(row: ExpenseRow): Form {
+  const known = (EXPENSE_CATEGORIES as readonly string[]).includes(row.category);
+  return {
+    college: row.college,
+    spentOn: row.spentOn,
+    categoryPick: known ? row.category : EXPENSE_OTHER,
+    otherFor: known ? "" : row.category,
+    amount: String(row.amount),
+    description: row.description,
+  };
+}
+
+function payloadFromForm(form: Form, year: string) {
+  const isOther = form.categoryPick === EXPENSE_OTHER;
+  return {
+    college: form.college,
+    spentOn: form.spentOn,
+    category: isOther ? EXPENSE_OTHER : form.categoryPick,
+    otherFor: isOther ? form.otherFor : undefined,
+    amount: form.amount,
+    description: form.description,
+    academicYear: year,
+  };
 }
 
 type ChangeResult = { applied: boolean; requestId?: string };
@@ -88,6 +118,7 @@ export function Expenses({
   }, [year, reloadKey]);
 
   const total = useMemo(() => rows.reduce((s, r) => s + r.amount, 0), [rows]);
+  const isOther = form.categoryPick === EXPENSE_OTHER;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -98,13 +129,13 @@ export function Expenses({
       if (editingId) {
         const result = await api<ChangeResult>(`/api/finance/expenses/${editingId}`, {
           method: "PATCH",
-          body: JSON.stringify(form),
+          body: JSON.stringify(payloadFromForm(form, year)),
         });
         setMessage(result.applied ? "Expense updated." : SENT);
       } else {
         await api("/api/finance/expenses", {
           method: "POST",
-          body: JSON.stringify({ ...form, academicYear: year }),
+          body: JSON.stringify(payloadFromForm(form, year)),
         });
         setMessage("Expense added.");
       }
@@ -138,13 +169,7 @@ export function Expenses({
 
   function startEdit(row: ExpenseRow) {
     setEditingId(row.id);
-    setForm({
-      college: row.college,
-      spentOn: row.spentOn,
-      category: row.category,
-      amount: String(row.amount),
-      description: row.description,
-    });
+    setForm(formFromRow(row));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -156,7 +181,8 @@ export function Expenses({
         </div>
       ) : (
         <p className="text-sm text-muted">
-          Add money spent for your college. You see only the entries you added in the last 7 days. Edits and deletes are sent to the CEO to approve.
+          Add money spent for your college. You see only the entries you added in the last 7 days.
+          Edits and deletes are sent to the CEO to approve. College totals stay with the CEO.
         </p>
       )}
 
@@ -164,40 +190,80 @@ export function Expenses({
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-gold">
           {editingId ? `Edit expense${!isCeo ? " (needs CEO approval)" : ""}` : "Add expense"}
         </p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {isCeo ? (
-          <Field label="For">
-            <select className={inputClass} value={form.college} onChange={(e) => setForm({ ...form, college: e.target.value })}>
-              <option value="common">Both / common</option>
-              {FIN_COLLEGES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
+            <Field label="For">
+              <select
+                className={inputClass}
+                value={form.college}
+                onChange={(e) => setForm({ ...form, college: e.target.value })}
+              >
+                <option value="common">Both / common</option>
+                {FIN_COLLEGES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          <Field label="Date">
+            <input
+              type="date"
+              className={inputClass}
+              value={form.spentOn}
+              onChange={(e) => setForm({ ...form, spentOn: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="Expense type">
+            <select
+              className={inputClass}
+              value={form.categoryPick}
+              onChange={(e) => setForm({ ...form, categoryPick: e.target.value, otherFor: "" })}
+              required
+            >
+              {EXPENSE_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
                 </option>
               ))}
             </select>
           </Field>
+          {isOther ? (
+            <Field label="Expense for">
+              <input
+                className={inputClass}
+                value={form.otherFor}
+                onChange={(e) => setForm({ ...form, otherFor: e.target.value })}
+                placeholder="What was this spent on?"
+                required
+                maxLength={60}
+              />
+            </Field>
           ) : null}
-          <Field label="Date">
-            <input type="date" className={inputClass} value={form.spentOn} onChange={(e) => setForm({ ...form, spentOn: e.target.value })} required />
-          </Field>
-          <Field label="Category">
-            <input className={inputClass} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} list="expense-cats" required maxLength={60} />
-            <datalist id="expense-cats">
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </Field>
           <Field label="Amount (₹)">
-            <input className={inputClass} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} inputMode="decimal" required />
+            <input
+              className={inputClass}
+              value={form.amount}
+              onChange={(e) => setForm({ ...form, amount: e.target.value })}
+              inputMode="decimal"
+              required
+            />
           </Field>
-          <Field label="Details">
-            <input className={inputClass} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={300} />
+          <Field label="Details (optional)" className={isOther ? "sm:col-span-2" : undefined}>
+            <input
+              className={inputClass}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              maxLength={300}
+              placeholder="Paid to, receipt no…"
+            />
           </Field>
         </div>
         <div className="flex gap-2">
           <button type="submit" disabled={busy} className={primaryBtn}>
-            {busy ? "Saving…" : editingId ? "Save changes" : "Add expense"}
+            {busy ? "Saving…" : editingId ? (isCeo ? "Save changes" : "Send for approval") : "Add expense"}
           </button>
           {editingId ? (
             <button
@@ -220,14 +286,16 @@ export function Expenses({
       {loading ? (
         <p className="text-sm text-muted">Loading expenses…</p>
       ) : rows.length === 0 ? (
-        <p className="border border-line px-4 py-8 text-center text-sm text-muted">No expenses recorded for {year}.</p>
+        <p className="border border-line px-4 py-8 text-center text-sm text-muted">
+          {isCeo ? `No expenses recorded for ${year}.` : "No expenses you added in the last 7 days."}
+        </p>
       ) : (
         <div className="overflow-x-auto border border-line">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="bg-ink-soft/80 text-[11px] uppercase tracking-[0.12em] text-muted">
               <tr>
                 <th className="px-3 py-3 font-medium">Date</th>
-                <th className="px-3 py-3 font-medium">For</th>
+                {isCeo ? <th className="px-3 py-3 font-medium">For</th> : null}
                 <th className="px-3 py-3 font-medium">Category</th>
                 <th className="px-3 py-3 font-medium">Details</th>
                 <th className="px-3 py-3 text-right font-medium">Amount</th>
@@ -238,16 +306,33 @@ export function Expenses({
               {rows.map((r) => (
                 <tr key={r.id} className="border-t border-line/70">
                   <td className="px-3 py-3 text-cream/85">{formatDate(r.spentOn)}</td>
-                  <td className="px-3 py-3 text-cream/85">{collegeName(r.college)}</td>
+                  {isCeo ? <td className="px-3 py-3 text-cream/85">{collegeName(r.college)}</td> : null}
                   <td className="px-3 py-3 text-cream">{r.category}</td>
-                  <td className="px-3 py-3 text-muted">{r.description || "—"}</td>
+                  <td className="px-3 py-3 text-muted">
+                    {r.description || "—"}
+                    {r.hasPendingRequest ? (
+                      <p className="mt-1 inline-block bg-gold/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gold">
+                        Awaiting CEO approval
+                      </p>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-3 text-right text-cream">{formatRupees(r.amount)}</td>
                   <td className="px-3 py-3 text-right">
                     <div className="flex justify-end gap-2">
-                      <button type="button" className={ghostBtn} onClick={() => startEdit(r)} disabled={r.hasPendingRequest && !isCeo}>
+                      <button
+                        type="button"
+                        className={ghostBtn}
+                        onClick={() => startEdit(r)}
+                        disabled={r.hasPendingRequest && !isCeo}
+                      >
                         Edit
                       </button>
-                      <button type="button" className={dangerBtn} onClick={() => void remove(r)} disabled={r.hasPendingRequest && !isCeo}>
+                      <button
+                        type="button"
+                        className={dangerBtn}
+                        onClick={() => void remove(r)}
+                        disabled={r.hasPendingRequest && !isCeo}
+                      >
                         Delete
                       </button>
                     </div>

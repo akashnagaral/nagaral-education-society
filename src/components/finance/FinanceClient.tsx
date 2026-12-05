@@ -129,6 +129,7 @@ export function FinanceClient() {
     : [
         { id: "students", label: "Students & fees" },
         { id: "expenses", label: "Expenses (last 7 days)" },
+        { id: "salaries", label: "Salaries (last 7 days)" },
         { id: "approvals", label: "My requests", badge: pendingCount },
       ];
 
@@ -253,6 +254,15 @@ export function FinanceClient() {
               </div>
               <Salaries key={`${salaryCollege}-${year}`} college={salaryCollege} year={year} isCeo onChanged={changed} />
             </div>
+          ) : null}
+          {!isCeo && tab === "salaries" && adminCollege ? (
+            <Salaries
+              key={`${adminCollege}-${year}`}
+              college={adminCollege}
+              year={year}
+              isCeo={false}
+              onChanged={changed}
+            />
           ) : null}
           {!isCeo && tab === "students" && adminCollege ? (
             <Students key={`${adminCollege}-${year}`} college={adminCollege} year={year} isCeo={false} onChanged={changed} />

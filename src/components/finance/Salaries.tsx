@@ -176,7 +176,9 @@ export function Salaries({
         </h2>
         <p className="text-sm text-muted">
           Optional. Record salaries only if you want them in the accounts.
-          {!isCeo ? " Edits and deletes are sent to the CEO to approve." : ""}
+          {!isCeo
+            ? " You see only the entries you added in the last 7 days. Edits and deletes are sent to the CEO to approve. College totals stay with the CEO."
+            : ""}
         </p>
       </div>
 
@@ -257,7 +259,11 @@ export function Salaries({
         <p className="text-sm text-muted">Loading salaries…</p>
       ) : shown.length === 0 ? (
         <p className="border border-line px-4 py-8 text-center text-sm text-muted">
-          {rows.length === 0 ? `No salary entries for ${year} yet.` : "No staff match your search."}
+          {rows.length === 0
+            ? isCeo
+              ? `No salary entries for ${year} yet.`
+              : "No salaries you added in the last 7 days."
+            : "No staff match your search."}
         </p>
       ) : (
         <div className="overflow-x-auto border border-line">

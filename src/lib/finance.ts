@@ -693,16 +693,67 @@ async function loadSalary(id: string): Promise<Row> {
   return data as Row;
 }
 
+/** Admins can see and change their own salary / expense entries for this many days. */
+const ADMIN_OWNED_DAYS = 7;
+
+function adminOwnedCutoff(): string {
+  return new Date(Date.now() - ADMIN_OWNED_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function assertAdminOwnRecent(user: SessionUser, row: Row, label: string) {
+  if (user.role === "ceo") return;
+  if (row.college !== user.college || row.created_by !== user.username) {
+    throw new FinanceError(`You can only manage ${label} you added for your own college`, 403);
+  }
+  if (Date.parse(String(row.created_at ?? "")) < Date.now() - ADMIN_OWNED_DAYS * 24 * 60 * 60 * 1000) {
+    throw new FinanceError(
+      `${label} older than ${ADMIN_OWNED_DAYS} days can only be changed by the CEO`,
+      403,
+    );
+  }
+}
+
 export async function listSalaries(
   user: SessionUser,
   collegeInput: string,
   yearInput: string,
 ): Promise<SalaryRow[]> {
-  assertCeo(user);
+  assertFinanceUser(user);
   const college = assertCollegeAccess(user, collegeInput);
   const year = academicYear(yearInput);
+  if (user.role === "ceo") {
+    const [rows, pending] = await Promise.all([
+      selectAll("fee_salaries", (q) => q.eq("college", college).eq("academic_year", year)),
+      selectAll(
+        "fee_change_requests",
+        (q) =>
+          q
+            .eq("college", college)
+            .eq("academic_year", year)
+            .eq("entity", "salary")
+            .eq("status", "pending"),
+        "id, entity_id",
+      ),
+    ]);
+    const flagged = new Set(pending.map((r) => String(r.entity_id)));
+    return rows
+      .map((r) => toSalary(r, flagged.has(String(r.id))))
+      .sort(
+        (a, b) =>
+          b.salaryMonth.localeCompare(a.salaryMonth) || a.staffName.localeCompare(b.staffName),
+      );
+  }
+
+  // Admin: only their own entries from the last 7 days (no college-wide totals)
+  const cutoff = adminOwnedCutoff();
   const [rows, pending] = await Promise.all([
-    selectAll("fee_salaries", (q) => q.eq("college", college).eq("academic_year", year)),
+    selectAll("fee_salaries", (q) =>
+      q
+        .eq("college", college)
+        .eq("academic_year", year)
+        .eq("created_by", user.username)
+        .gte("created_at", cutoff),
+    ),
     selectAll(
       "fee_change_requests",
       (q) =>
@@ -710,7 +761,8 @@ export async function listSalaries(
           .eq("college", college)
           .eq("academic_year", year)
           .eq("entity", "salary")
-          .eq("status", "pending"),
+          .eq("status", "pending")
+          .eq("requested_by", user.username),
       "id, entity_id",
     ),
   ]);
@@ -724,7 +776,7 @@ export async function listSalaries(
 }
 
 export async function createSalary(user: SessionUser, input: Row): Promise<SalaryRow> {
-  assertCeo(user);
+  assertFinanceUser(user);
   const college = assertCollegeAccess(
     user,
     user.role === "admin" ? (user.college ?? "") : String(input.college ?? ""),
@@ -751,9 +803,10 @@ export async function changeSalary(
   action: "update" | "delete",
   input: Row,
 ): Promise<ChangeResult> {
-  assertCeo(user);
+  assertFinanceUser(user);
   const row = await loadSalary(id);
   assertCollegeAccess(user, String(row.college));
+  assertAdminOwnRecent(user, row, "Salaries");
   const label = `${row.staff_name} · ${formatMonth(String(row.salary_month))} · ${formatRupees(Number(row.amount))}`;
 
   if (action === "delete") {
@@ -943,25 +996,8 @@ async function loadExpense(id: string): Promise<Row> {
   return data as Row;
 }
 
-/** Admins may only touch expenses they entered for their own college. */
-/** Admins can see and change their own expenses for this many days after adding them. */
-const ADMIN_EXPENSE_DAYS = 7;
-
-function adminExpenseCutoff(): string {
-  return new Date(Date.now() - ADMIN_EXPENSE_DAYS * 24 * 60 * 60 * 1000).toISOString();
-}
-
 function assertExpenseAccess(user: SessionUser, row: Row) {
-  if (user.role === "ceo") return;
-  if (row.college !== user.college || row.created_by !== user.username) {
-    throw new FinanceError("You can only manage expenses you added for your own college", 403);
-  }
-  if (Date.parse(String(row.created_at ?? "")) < Date.now() - ADMIN_EXPENSE_DAYS * 24 * 60 * 60 * 1000) {
-    throw new FinanceError(
-      `Expenses older than ${ADMIN_EXPENSE_DAYS} days can only be changed by the CEO`,
-      403,
-    );
-  }
+  assertAdminOwnRecent(user, row, "Expenses");
 }
 
 export async function listExpenses(user: SessionUser, yearInput: string): Promise<ExpenseRow[]> {
@@ -972,7 +1008,7 @@ export async function listExpenses(user: SessionUser, yearInput: string): Promis
     return rows.map((r) => toExpense(r)).sort((a, b) => b.spentOn.localeCompare(a.spentOn));
   }
   const college = user.college ?? "";
-  const cutoff = adminExpenseCutoff();
+  const cutoff = adminOwnedCutoff();
   const [rows, pending] = await Promise.all([
     selectAll("fee_expenses", (q) =>
       q
@@ -988,7 +1024,8 @@ export async function listExpenses(user: SessionUser, yearInput: string): Promis
           .eq("college", college)
           .eq("academic_year", year)
           .eq("entity", "expense")
-          .eq("status", "pending"),
+          .eq("status", "pending")
+          .eq("requested_by", user.username),
       "id, entity_id",
     ),
   ]);
@@ -1005,10 +1042,19 @@ function cleanExpense(input: Row, partial: boolean): Row {
     out.college = oneOf(input.college, [...COLLEGES, "common"] as string[], "College");
   }
   if (!partial || has("spentOn")) out.spent_on = dateOnly(input.spentOn, "Date");
-  if (!partial || has("category")) out.category = text(input.category, "Category", 60, true);
+  if (!partial || has("category") || has("otherFor")) {
+    const picked = text(input.category, "Category", 60, !partial);
+    if (picked === "Others") {
+      // Dropdown "Others" → store the free-text purpose as the category
+      out.category = text(input.otherFor, "Expense for", 60, true);
+    } else if (picked) {
+      // Fixed list, or a previously saved custom purpose (edits)
+      out.category = picked;
+    }
+  }
   if (!partial || has("amount")) out.amount = money(input.amount, "Amount");
   if (!partial || has("description")) {
-    out.description = text(input.description, "Description", 300);
+    out.description = text(input.description, "Details", 300);
   }
   return out;
 }
